@@ -7,6 +7,7 @@ on:
       branch: { description: 'Branch', required: true, default: 'lineage-' }
       defconfig: { description: 'Defconfig', required: true, default: 'vendor/alioth_defconfig' }
       gcc_url: { description: 'Eva GCC download link (.xz)', required: true, default: 'https://github.com/mvaisakh/gcc-build/releases/download/15112026/eva-gcc-arm64-15112026.xz' }
+      battery_6k: { description: 'Use 6000mAh BN61 battery profile', required: false, type: boolean, default: true }
 
 env:
   CHAT_ID: ${{ secrets.CHAT_ID }}
@@ -45,6 +46,15 @@ jobs:
 
         GCC_PREFIX=$(find $PWD/tc/gcc/bin -name '*-gcc' | head -n1 | sed 's/.*\///;s/gcc$//')
         echo "Detected GCC prefix: $GCC_PREFIX"
+
+        DTSI=arch/arm64/boot/dts/vendor/qcom/alioth-sm8250.dtsi
+        if [ "${{ github.event.inputs.battery_6k }}" = "true" ]; then
+          echo "Enabling 6000mAh BN61 battery profile"
+          sed -i 's|^\([[:space:]]*\)qcom,j3s-batt-profile;|\1qcom,j3s-batt-profile;\n\tqcom,bn61-batt-profile;|' "$DTSI"
+          grep -q "qcom,bn61-batt-profile" "$DTSI" || { echo "ERROR: failed to enable bn61 profile"; exit 1; }
+        else
+          echo "Using stock/5000mAh battery profile"
+        fi
 
         ARGS="O=out ARCH=arm64 CROSS_COMPILE=${GCC_PREFIX} CROSS_COMPILE_ARM32=arm-linux-gnueabi- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- KCFLAGS=-Wno-error"
 
