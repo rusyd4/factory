@@ -3,13 +3,14 @@ name: gcc kernel build
 on:
   workflow_dispatch:
     inputs:
-      repository: { description: 'Repo', required: true, default: 'rezadinosaurus/android_kernel_qcom_sm8250' }
+      repository: { description: 'Repo', required: true, default: 'rusyd4/android_kernel_qcom_sm8250' }
       branch: { description: 'Branch', required: true, default: 'lineage-latte' }
       defconfig: { description: 'Defconfig', required: true, default: 'vendor/alioth_defconfig' }
       gcc_url: { description: 'Eva GCC download link (.xz)', required: true, default: 'https://github.com/mvaisakh/gcc-build/releases/download/15112026/eva-gcc-arm64-15112026.xz' }
       kernelsu_branch: { description: 'KSU Branch', required: false, default: 'main' }
       nomount: { description: 'Enable nomount', required: false, type: boolean, default: true }
       nomount_branch: { description: 'Nomount Branch', required: false, default: 'master' }
+      battery_6k: { description: 'Use 6000mAh BN61 battery profile', required: false, type: boolean, default: true }
 
 env:
   CHAT_ID: ${{ secrets.CHAT_ID }}
@@ -55,6 +56,15 @@ jobs:
         if [ "${{ github.event.inputs.nomount }}" = "true" ]; then
           echo "Setting up nomount [${{ github.event.inputs.nomount_branch }}]"
           curl -LSs "https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/${{ github.event.inputs.nomount_branch }}/kernel/setup.sh" | bash -
+        fi
+
+        DTSI=arch/arm64/boot/dts/vendor/qcom/alioth-sm8250.dtsi
+        if [ "${{ github.event.inputs.battery_6k }}" = "true" ]; then
+          echo "Enabling 6000mAh BN61 battery profile"
+          sed -i 's|^\([[:space:]]*\)qcom,j3s-batt-profile;|\1qcom,j3s-batt-profile;\n\tqcom,bn61-batt-profile;|' "$DTSI"
+          grep -q "qcom,bn61-batt-profile" "$DTSI" || { echo "ERROR: failed to enable bn61 profile"; exit 1; }
+        else
+          echo "Using stock/5000mAh battery profile"
         fi
 
         export ARCH=arm64
