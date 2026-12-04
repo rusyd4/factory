@@ -37,6 +37,7 @@ jobs:
 
     - name: Setup and Build
       run: |
+        set -o pipefail
         sudo apt-get update && sudo apt-get install -y build-essential libncurses-dev bison flex libssl-dev libelf-dev bc zip gcc-arm-linux-gnueabi python3 python-is-python3 git wget curl device-tree-compiler zstd xz-utils
 
         export TZ="Asia/Jakarta"
@@ -51,11 +52,19 @@ jobs:
         GCC_PREFIX=$(find $PWD/tc/gcc/bin -name '*-gcc' | head -n1 | sed 's/.*\///;s/gcc$//')
         echo "Detected GCC prefix: $GCC_PREFIX"
 
-        curl -LSs "https://raw.githubusercontent.com/re-noroi/KernelSU/xxksu-driver/kernel/setup.sh" | bash - ${{ github.event.inputs.kernelsu_branch }}
+        KSU_BRANCH="${{ github.event.inputs.kernelsu_branch }}"
+        curl -LsSf "https://raw.githubusercontent.com/re-noroi/KernelSU/xxksu-driver/kernel/setup.sh" -o /tmp/ksu-setup.sh
+        if [ -n "$KSU_BRANCH" ]; then
+          bash /tmp/ksu-setup.sh "$KSU_BRANCH"
+        else
+          bash /tmp/ksu-setup.sh
+        fi
+        test -e drivers/kernelsu || { echo "ERROR: KernelSU setup failed"; exit 1; }
 
         if [ "${{ github.event.inputs.nomount }}" = "true" ]; then
           echo "Setting up nomount [${{ github.event.inputs.nomount_branch }}]"
-          curl -LSs "https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/${{ github.event.inputs.nomount_branch }}/kernel/setup.sh" | bash -
+          curl -LsSf "https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/${{ github.event.inputs.nomount_branch }}/kernel/setup.sh" -o /tmp/nomount-setup.sh
+          bash /tmp/nomount-setup.sh
         fi
 
         DTSI=arch/arm64/boot/dts/vendor/qcom/alioth-sm8250.dtsi
@@ -105,4 +114,7 @@ jobs:
       if: always()
       run: |
         [ -f "compile.log" ] && curl -s -F document=@"compile.log" "https://api.telegram.org/bot${{ env.BOT_TOKEN }}/sendDocument" -F chat_id="${{ env.CHAT_ID }}" -F caption="Build log"
-        [ -f "${{ env.FINAL_ZIP }}" ] && curl -s -F document=@"${{ env.FINAL_ZIP }}" "https://api.telegram.org/bot${{ env.BOT_TOKEN }}/sendDocument" -F chat_id="${{ env.CHAT_ID }}" -F caption="build done sayangg!!!"
+        if [ -n "$FINAL_ZIP" ] && [ -f "$FINAL_ZIP" ]; then
+          curl -s -F document=@"$FINAL_ZIP" "https://api.telegram.org/bot${{ env.BOT_TOKEN }}/sendDocument" -F chat_id="${{ env.CHAT_ID }}" -F caption="build done sayangg!!!"
+        fi
+        exit 0
